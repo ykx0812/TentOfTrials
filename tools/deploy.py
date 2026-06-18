@@ -1,3 +1,6 @@
+"""Deployment automation and orchestration.
+"""
+
 #!/usr/bin/env python3
 """
 Legacy deployment script for the Tent of Trials platform.
