@@ -1,3 +1,6 @@
+"""Health check utilities for service monitoring.
+"""
+
 #!/usr/bin/env python3
 """
 Health check tool for the Tent of Trials platform.
