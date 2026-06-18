@@ -1,3 +1,6 @@
+"""AI-powered code review tool for pull requests.
+"""
+
 #!/usr/bin/env python3
 """
 AI-Powered Code Reviewer
