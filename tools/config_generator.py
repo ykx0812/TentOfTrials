@@ -1,3 +1,6 @@
+"""Configuration file generator for deployment environments.
+"""
+
 #!/usr/bin/env python3
 """
 Configuration file generator for the Tent of Trials platform.
