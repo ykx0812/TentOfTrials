@@ -1,3 +1,6 @@
+"""Performance benchmarking suite for system components.
+"""
+
 #!/usr/bin/env python3
 """
 Performance benchmark tool for the Tent of Trials platform.
