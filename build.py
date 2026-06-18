@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import datetime
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -850,6 +851,10 @@ Diagnostic bundle:
         help="Show detailed build output",
     )
     parser.add_argument(
+        "--timings-json",
+        help="Write timing report to JSON file",
+    )
+    parser.add_argument(
         "--list", action="store_true",
         help="List available modules and exit",
     )
@@ -894,6 +899,7 @@ Diagnostic bundle:
         print(f"  No modules selected.")
         return 0
 
+    timings = []
     if args.clean:
         print(f"\n  {color('Cleaning build artifacts...', Colors.YELLOW)}")
         for module in selected:
