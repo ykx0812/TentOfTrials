@@ -1,3 +1,6 @@
+"""Log aggregation and analysis for operational insights.
+"""
+
 #!/usr/bin/env python3
 """
 Legacy log aggregator and analysis tool for the Tent of Trials platform.
