@@ -108,6 +108,18 @@ def split_diagnostic_logd(logd_path: Path, chunk_size: int = DIAGNOSTIC_CHUNK_SI
 
 
 @dataclass
+class ModuleTiming:
+    module: str
+    language: str
+    command: str
+    started_at: str
+    finished_at: str
+    elapsed_seconds: float
+    exit_code: int
+    status: str
+
+
+@
 class Module:
     name: str
     language: str
@@ -312,6 +324,49 @@ class Colors:
     BOLD = "\033[1m"
     RESET = "\033[0m"
     GRAY = "\033[90m"
+
+
+
+
+def run_with_timing(cmd, env=None, cwd=None):
+    """Run a command and return (exit_code, elapsed_seconds, started_at, finished_at)."""
+    import subprocess
+    started = datetime.datetime.now(datetime.timezone.utc)
+    start_time = time.monotonic()
+    result = subprocess.run(
+        cmd,
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    elapsed = time.monotonic() - start_time
+    finished = datetime.datetime.now(datetime.timezone.utc)
+    return result.returncode, elapsed, started.isoformat(), finished.isoformat()
+
+
+def print_timing_report(timings):
+    """Print a sorted slowest-first timing summary."""
+    if not timings:
+        return
+    
+    sorted_timings = sorted(timings, key=lambda t: t["elapsed_seconds"], reverse=True)
+    
+    print(f"\n{'='*60}")
+    print(f"  {color('Build Timing Report', Colors.CYAN)}")
+    print(f"{'='*60}")
+    
+    for t in sorted_timings:
+        status_color = Colors.GREEN if t["status"] == "passed" else Colors.RED
+        print(f"  {color(t['module'], Colors.BOLD):<20} {t['elapsed_seconds']:>6.1f}s  {color(t['status'], status_color)}")
+    
+    total = sum(t["elapsed_seconds"] for t in timings)
+    passed = sum(1 for t in timings if t["status"] == "passed")
+    failed = sum(1 for t in timings if t["status"] == "failed")
+    print(f"{'='*60}")
+    print(f"  Total: {total:.1f}s | Passed: {passed} | Failed: {failed}")
+    print(f"{'='*60}")
+
 
 def color(text: str, code: str) -> str:
     if not sys.stdout.isatty():
