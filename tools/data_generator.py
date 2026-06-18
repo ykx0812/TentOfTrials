@@ -1,3 +1,6 @@
+"""Test data generator for development and staging.
+"""
+
 #!/usr/bin/env python3
 """
 Legacy test data generator for development and testing environments.
