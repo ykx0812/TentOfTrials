@@ -1,3 +1,8 @@
+"""Build system for the Tent of Trials platform.
+
+Provides multi-language build orchestration, diagnostic bundle generation,
+and module selection with validation.
+"""
 #!/usr/bin/env python3
 
 import argparse
