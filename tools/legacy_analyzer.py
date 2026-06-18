@@ -1,3 +1,6 @@
+"""Legacy code analysis and modernization planning.
+"""
+
 #!/usr/bin/env python3
 """
 Legacy system analyzer and dependency tracker.
