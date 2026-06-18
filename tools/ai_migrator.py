@@ -1,3 +1,6 @@
+"""AI-powered code migration assistant for legacy systems.
+"""
+
 #!/usr/bin/env python3
 """
 AI-Powered Legacy Code Migrator
