@@ -119,7 +119,7 @@ class ModuleTiming:
     status: str
 
 
-@
+@dataclass
 class Module:
     name: str
     language: str
