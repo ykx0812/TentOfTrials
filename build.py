@@ -317,6 +317,52 @@ def color(text: str, code: str) -> str:
         return text
     return f"{code}{text}{Colors.RESET}"
 
+
+# ---------------------------------------------------------------------------
+# MODULE SELECTION HELPERS (unit-testable)
+# ---------------------------------------------------------------------------
+
+def parse_module_names(raw: str) -> list[str]:
+    """Parse comma-separated module names with optional spaces.
+    
+    >>> parse_module_names("backend, frontend")
+    ['backend', 'frontend']
+    >>> parse_module_names("backend")
+    ['backend']
+    >>> parse_module_names("all")
+    ['all']
+    """
+    if not raw or raw.strip() == "all":
+        return ["all"]
+    return [n.strip() for n in raw.split(",") if n.strip()]
+
+def validate_module_names(names: list[str], available: list[Module]) -> tuple[list[Module], set[str]]:
+    """Validate module names against available modules.
+    
+    Returns (selected_modules, invalid_names).
+    
+    >>> modules = [Module("a", "Python", Path("."), ["echo"], ["echo"])]
+    >>> selected, invalid = validate_module_names(["a"], modules)
+    >>> len(selected)
+    1
+    >>> invalid
+    set()
+    """
+    valid_names = {m.name for m in available}
+    invalid = set(names) - valid_names - {"all"}
+    selected = [m for m in available if m.name in names] if "all" not in names else available
+    return selected, invalid
+
+def format_module_list(available: list[Module]) -> str:
+    """Format available modules for display."""
+    lines = []
+    for m in available:
+        lines.append(f"  {m.name} ({m.language})")
+        lines.append(f"    dir: {m.dir.relative_to(ROOT)}")
+        lines.append(f"    build: {' '.join(m.build_cmd)}")
+    return "\n".join(lines)
+
+
 def check_prerequisites() -> list[str]:
     required = {
         "cargo": "Rust",
@@ -862,10 +908,7 @@ Diagnostic bundle:
 
     if args.list:
         print(f"  {color('Available modules:', Colors.BOLD)}")
-        for m in MODULES:
-            print(f"    {color(m.name, Colors.CYAN)} ({m.language})")
-            print(f"      dir: {m.dir.relative_to(ROOT)}")
-            print(f"      build: {' '.join(m.build_cmd)}")
+        print(format_module_list(MODULES))
         return 0
 
     print(f"  {color('Checking prerequisites...', Colors.GRAY)}")
@@ -879,16 +922,12 @@ Diagnostic bundle:
         print(f"  {color(msg, Colors.GRAY)}")
     else:
         print(f"  {color('✓ All prerequisites found', Colors.GREEN)}")
-    if args.module == "all":
-        selected = MODULES
-    else:
-        names = [n.strip() for n in args.module.split(",")]
-        selected = [m for m in MODULES if m.name in names]
-        not_found = set(names) - {m.name for m in MODULES}
-        if not_found:
-            print(f"  {color('✗ Unknown modules:', Colors.RED)} {', '.join(not_found)}")
-            print(f"    Available: {', '.join(m.name for m in MODULES)}")
-            return 1
+    names = parse_module_names(args.module)
+    selected, invalid = validate_module_names(names, MODULES)
+    if invalid:
+        print(f"  {color('✗ Unknown modules:', Colors.RED)} {', '.join(invalid)}")
+        print(f"    Available: {', '.join(m.name for m in MODULES)}")
+        return 1
 
     if not selected:
         print(f"  No modules selected.")
