@@ -1,0 +1,23 @@
+# TentOfTrials Build Compact
+Commit: 11eddef4
+Generated: 2026-06-19T05:40:18.361679+00:00
+Modules: 10 total, 1 passed, 9 failed
+
+## Results
+Module | Status | Time | Artifact
+------|--------|------|--------
+backend | ❌ FAIL | 0.0s | -
+frontend | ✅ PASS | 15.9s | /tmp/bounty-work/TentOfTrials/frontend/dist
+market | ❌ FAIL | 0.0s | -
+frailbox | ❌ FAIL | 0.1s | -
+engine | ❌ FAIL | 0.0s | -
+compliance | ❌ FAIL | 0.0s | -
+v2-market-stream | ❌ FAIL | 0.0s | -
+nfc-scanner | ❌ FAIL | 0.0s | -
+openapi-haskell | ❌ FAIL | 0.0s | -
+openapi-tools | ❌ FAIL | 0.0s | -
+
+## Diagnostic Log
+Log: diagnostic/build-11eddef4.logd
+Password: 95c55f88f840cb3b7d52
+Decrypt: encryptly unpack diagnostic/build-11eddef4.logd <outdir> --password 95c55f88f840cb3b7d52
