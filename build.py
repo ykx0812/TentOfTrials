@@ -49,25 +49,35 @@ def diagnostic_paths_for_commit() -> tuple[Path, Path, str]:
 
 
 def split_diagnostic_logd(logd_path: Path, chunk_size: int = DIAGNOSTIC_CHUNK_SIZE) -> list[Path]:
-    """Split an oversized .logd into numbered .logd chunks and remove the original."""
-    if logd_path.stat().st_size <= chunk_size:
-        return [logd_path]
+    """Split an oversized .logd into numbered .logd chunks and remove the original.
 
-    chunks: list[Path] = []
-    stem = logd_path.stem
-    with logd_path.open("rb") as source:
-        index = 1
-        while True:
-            data = source.read(chunk_size)
-            if not data:
-                break
-            chunk_path = logd_path.with_name(f"{stem}-part{index:03d}.logd")
-            chunk_path.write_bytes(data)
-            chunks.append(chunk_path)
-            index += 1
+    Returns an empty list if the source file is missing or unreadable so callers
+    can log the failure and continue producing the JSON metadata report.
+    """
+    try:
+        if not logd_path.exists():
+            return []
+        if logd_path.stat().st_size <= chunk_size:
+            return [logd_path]
 
-    logd_path.unlink()
-    return chunks
+        chunks: list[Path] = []
+        stem = logd_path.stem
+        with logd_path.open("rb") as source:
+            index = 1
+            while True:
+                data = source.read(chunk_size)
+                if not data:
+                    break
+                chunk_path = logd_path.with_name(f"{stem}-part{index:03d}.logd")
+                chunk_path.write_bytes(data)
+                chunks.append(chunk_path)
+                index += 1
+
+        logd_path.unlink()
+        return chunks
+    except OSError as e:
+        print(f"    {color('✗', Colors.RED)} Could not split diagnostic logd {logd_path.name}: {e}")
+        return []
 
 
 @dataclass
@@ -641,26 +651,45 @@ def build_diagnostic_report(
     return report
 
 
-def write_diagnostic_report(metadata_path: Path, report: dict) -> None:
-    metadata_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+def write_diagnostic_report(metadata_path: Path, report: dict) -> bool:
+    """Write the JSON metadata report, creating parent directories if needed.
+
+    Returns True on success and prints/log the error and returns False on failure.
+    """
+    try:
+        metadata_path.parent.mkdir(parents=True, exist_ok=True)
+        metadata_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    except (OSError, TypeError, ValueError) as e:
+        print(f"    {color('✗', Colors.RED)} Could not write {metadata_path.name}: {e}")
+        return False
+
     print(f"    {color('✓', Colors.GREEN)} {metadata_path.relative_to(ROOT)} created")
+    return True
 
 
 def commit_diagnostic_artifacts(paths: list[Path], commit_id: str) -> bool:
-    """Commit diagnostic files as soon as they are produced."""
+    """Commit diagnostic files as soon as they are produced.
+
+    Catches subprocess/network/git errors so a transient git failure does not
+    crash the entire build even when diagnostics could otherwise be produced.
+    """
     existing = [path for path in paths if path.exists()]
     if not existing:
         print(f"    {color('✗', Colors.RED)} No diagnostic artifacts found to commit")
         return False
 
     relpaths = [str(path.relative_to(ROOT)) for path in existing]
-    status = subprocess.run(
-        ["git", "status", "--porcelain", "--", *relpaths],
-        cwd=str(ROOT),
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    try:
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--", *relpaths],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except (subprocess.TimeoutExpired, OSError) as e:
+        print(f"    {color('✗', Colors.RED)} Could not inspect diagnostic git status: {e}")
+        return False
     if status.returncode != 0:
         print(f"    {color('✗', Colors.RED)} Could not inspect diagnostic git status: {status.stderr.strip()}")
         return False
@@ -668,24 +697,32 @@ def commit_diagnostic_artifacts(paths: list[Path], commit_id: str) -> bool:
         print(f"    {color('✓', Colors.GREEN)} Diagnostic artifacts already committed")
         return True
 
-    add = subprocess.run(
-        ["git", "add", "--", *relpaths],
-        cwd=str(ROOT),
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    try:
+        add = subprocess.run(
+            ["git", "add", "--", *relpaths],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (subprocess.TimeoutExpired, OSError) as e:
+        print(f"    {color('✗', Colors.RED)} Could not stage diagnostic artifacts: {e}")
+        return False
     if add.returncode != 0:
         print(f"    {color('✗', Colors.RED)} Could not stage diagnostic artifacts: {add.stderr.strip()}")
         return False
 
-    commit = subprocess.run(
-        ["git", "commit", "-m", f"Add build diagnostics for {commit_id}", "--", *relpaths],
-        cwd=str(ROOT),
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    try:
+        commit = subprocess.run(
+            ["git", "commit", "-m", f"Add build diagnostics for {commit_id}", "--", *relpaths],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    except (subprocess.TimeoutExpired, OSError) as e:
+        print(f"    {color('✗', Colors.RED)} Could not commit diagnostic artifacts: {e}")
+        return False
     if commit.returncode != 0:
         output = commit.stderr.strip() or commit.stdout.strip()
         print(f"    {color('✗', Colors.RED)} Could not commit diagnostic artifacts: {output}")
@@ -699,14 +736,20 @@ def generate_logd(
     results: list[tuple[str, bool, float, str, Optional[str]]],
     verbose: bool = False,
 ) -> bool:
-    logd_path, metadata_path, commit_id = diagnostic_paths_for_commit()
-    display_logd = logd_path.relative_to(ROOT)
+    try:
+        logd_path, metadata_path, commit_id = diagnostic_paths_for_commit()
+        display_logd = logd_path.relative_to(ROOT)
+    except OSError as e:
+        print(f"\n  {color('✗', Colors.RED)} Could not prepare diagnostic paths: {e}")
+        return False
+
     print(f"\n  {color('▸', Colors.CYAN)} Finalizing diagnostics for {color(str(display_logd), Colors.BOLD)}...")
 
     # Always write the JSON report first. The encrypted .logd is useful, but the
     # report is required even when the build failed before compilation started or
     # when encryptly itself is unavailable.
-    write_diagnostic_report(metadata_path, build_diagnostic_report(results, commit_id))
+    if not write_diagnostic_report(metadata_path, build_diagnostic_report(results, commit_id)):
+        return False
 
     encryptly_bin = get_encryptly_bin()
     if encryptly_bin is None:
@@ -734,9 +777,8 @@ def generate_logd(
         shutil.rmtree(workspace, ignore_errors=True)
         safe_dir.mkdir(parents=True, exist_ok=True)
 
-        (safe_dir / "system-info.txt").write_text(
-            collect_system_info(), encoding="utf-8"
-        )
+        system_info = collect_system_info()
+        (safe_dir / "system-info.txt").write_text(system_info, encoding="utf-8")
 
         summary_lines = [
             "Tent of Trials - Build Summary",
@@ -767,7 +809,20 @@ def generate_logd(
                 log_lines.append(f"artifact: {binary}")
             if output:
                 log_lines.append(output)
-        (safe_dir / "build.log").write_text("\n".join(log_lines), encoding="utf-8")
+        try:
+            (safe_dir / "build.log").write_text("\n".join(log_lines), encoding="utf-8")
+        except OSError as e:
+            print(f"    {color('✗', Colors.RED)} Could not write intermediate build.log: {e}")
+            write_diagnostic_report(
+                metadata_path,
+                build_diagnostic_report(
+                    results,
+                    commit_id,
+                    logd_error=f"could not write build.log: {e}",
+                ),
+            )
+            commit_diagnostic_artifacts([metadata_path], commit_id)
+            return False
 
         sr = subprocess.run(
             [
@@ -807,8 +862,21 @@ def generate_logd(
 
         safe_pw = sr.stdout.strip()
         logd_files = split_diagnostic_logd(logd_path)
-        logd_relpaths = [str(path.relative_to(ROOT)) for path in logd_files]
+        logd_relpaths = [str(path.relative_to(ROOT)) for path in logd_files if path.exists()]
         decrypt_target = logd_relpaths[0] if len(logd_relpaths) == 1 else str(logd_path.relative_to(ROOT))
+        if not logd_files:
+            error = "encryptly produced a logd but it could not be split or verified"
+            print(f"    {color('✗', Colors.RED)} {error}")
+            write_diagnostic_report(
+                metadata_path,
+                build_diagnostic_report(
+                    results,
+                    commit_id,
+                    logd_error=error,
+                ),
+            )
+            commit_diagnostic_artifacts([metadata_path], commit_id)
+            return False
         write_diagnostic_report(
             metadata_path,
             build_diagnostic_report(
